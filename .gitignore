@@ -1,0 +1,11 @@
+# 构建输出
+dist/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 调试用本地文件
+single.html

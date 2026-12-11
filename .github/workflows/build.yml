@@ -1,0 +1,66 @@
+name: build
+
+on:
+  schedule:
+    # UTC 19:20 = 北京时间次日 03:20；htmlspecs.com 一般凌晨更新
+    - cron: '20 19 * * *'
+  workflow_dispatch:        # 也可以手动触发
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-and-deploy
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.build.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install lxml
+
+      # 记住上次构建的内容指纹，没变化就直接结束，不白跑部署
+      - uses: actions/cache@v4
+        with:
+          path: dist/.snapshot
+          key: snapshot-${{ github.run_id }}
+          restore-keys: snapshot-
+
+      - name: 构建多页版 + EPUB
+        id: build
+        run: |
+          python3 build.py --out dist
+          if [ ! -f dist/.skip ]; then
+            echo changed=1 >> "$GITHUB_OUTPUT"
+          else
+            echo changed=0 >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/configure-pages@v5
+        if: steps.build.outputs.changed == '1'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.build.outputs.changed == '1'
+        with:
+          path: dist
+
+      - uses: actions/deploy-pages@v4
+        if: steps.build.outputs.changed == '1'
+
+  deploy-skip:
+    needs: build
+    if: needs.build.outputs.changed != '1'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "上游无变化，跳过部署"
+#（注：内容由AI生成）
